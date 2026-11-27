@@ -1,0 +1,98 @@
+services:
+  # ---------------------------------------------------------------------------
+  # PostgreSQL Database Service
+  # ---------------------------------------------------------------------------
+  db:
+    image: postgres:16-alpine
+    container_name: visionguard-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-visionguard}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-changeme_strong_password}
+      POSTGRES_DB: ${POSTGRES_DB:-visionguard_db}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-visionguard} -d ${POSTGRES_DB:-visionguard_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - visionguard-net
+
+  # ---------------------------------------------------------------------------
+  # FastAPI + YOLOv8 Inference Backend Service
+  # ---------------------------------------------------------------------------
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: visionguard-backend
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      POSTGRES_HOST: db
+      DATABASE_URL: postgresql://${POSTGRES_USER:-visionguard}:${POSTGRES_PASSWORD:-changeme_strong_password}@db:5432/${POSTGRES_DB:-visionguard_db}
+      UPLOAD_DIR: /app/storage/uploads
+      ANNOTATED_DIR: /app/storage/annotated
+      MODEL_WEIGHTS_PATH: ${MODEL_WEIGHTS_PATH:-/app/ml/runs/best.pt}
+      CORS_ORIGINS: '["http://localhost:3000","http://localhost:5173"]'
+    ports:
+      - "${BACKEND_PORT:-8000}:8000"
+    volumes:
+      - storage_uploads:/app/storage/uploads
+      - storage_annotated:/app/storage/annotated
+      - ./ml/runs:/app/ml/runs:ro
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')\""]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - visionguard-net
+
+  # ---------------------------------------------------------------------------
+  # React + Nginx Frontend Service
+  # ---------------------------------------------------------------------------
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api}
+        VITE_APP_TITLE: ${VITE_APP_TITLE:-VisionGuard}
+    container_name: visionguard-frontend
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - visionguard-net
+
+# -----------------------------------------------------------------------------
+# Named Volumes for Persistent Data & Artifacts
+# -----------------------------------------------------------------------------
+volumes:
+  postgres_data:
+    driver: local
+  storage_uploads:
+    driver: local
+  storage_annotated:
+    driver: local
+
+# -----------------------------------------------------------------------------
+# Internal Bridge Network
+# -----------------------------------------------------------------------------
+networks:
+  visionguard-net:
+    driver: bridge
