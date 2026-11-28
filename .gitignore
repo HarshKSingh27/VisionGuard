@@ -91,7 +91,9 @@ datasets/processed/
 *.h5
 ml/weights/*
 !ml/weights/.gitkeep
-runs/
+/runs/
+ml/runs/*
+!ml/runs/best.pt
 wandb/
 mlruns/
 
