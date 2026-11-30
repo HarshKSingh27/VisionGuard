@@ -217,10 +217,8 @@ export default function HistoryPage() {
             className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
           >
             <option value="">All Statuses</option>
-            <option value="completed">Completed</option>
-            <option value="processing">Processing</option>
-            <option value="pending">Pending</option>
-            <option value="failed">Failed</option>
+            <option value="clean">Clean</option>
+            <option value="defective">Defective</option>
           </select>
 
           <select
